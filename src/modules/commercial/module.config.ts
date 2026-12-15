@@ -118,6 +118,19 @@ function filterRoutesByFeatureFlags() {
       requiresPermission: ["COMMERCIAL:ORDERS:READ"],
       enabled: true,
     },
+    // Rémunération des commerciaux — droits vérifiés par l'API (manage_remunerations)
+    {
+      path: "/remunerations",
+      component: lazy(() => import("./pages/RemunerationsPage")),
+      requiresPermission: ["COMMERCIAL:ORDERS:READ"],
+      enabled: true,
+    },
+    {
+      path: "/remunerations/bareme",
+      component: lazy(() => import("./pages/BaremePage")),
+      requiresPermission: ["COMMERCIAL:ORDERS:READ"],
+      enabled: true,
+    },
   ];
 
   // Filtrer uniquement les routes activées

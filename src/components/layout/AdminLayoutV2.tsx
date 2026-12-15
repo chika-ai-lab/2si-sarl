@@ -37,6 +37,7 @@ export function AdminLayoutV2() {
     const SECTION_META: Record<string, { label: string; order: number }> = {
       general:      { label: "Général",       order: 1 },
       commercial:   { label: "Commercial",    order: 2 },
+      remuneration: { label: "Rémunération",  order: 2.5 },
       logistique:   { label: "Logistique",    order: 3 },
       comptabilite: { label: "Comptabilité",  order: 4 },
       produits:     { label: "Produits & Stock", order: 5 },

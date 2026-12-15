@@ -109,6 +109,12 @@ const NAV_COMMERCIAL_ADMIN: NavigationItem[] = [
   { label: "Rapports",         path: "/admin/commercial/rapports",    icon: "BarChart3",     section: "commercial", order: 8 },
 ];
 
+// Rémunération des commerciaux : Admin (validation, barème) et Comptabilité (paiement)
+const NAV_REMUNERATION: NavigationItem[] = [
+  { label: "Primes & commissions", path: "/admin/commercial/remunerations",        icon: "Coins",   section: "remuneration", order: 1 },
+  { label: "Barème",               path: "/admin/commercial/remunerations/bareme", icon: "Percent", section: "remuneration", order: 2 },
+];
+
 const NAV_LOGISTIQUE: NavigationItem[] = [
   { label: "Bons de Commande",       path: "/admin/achats/bon-commandes",   icon: "ClipboardList", section: "logistique", order: 1 },
   { label: "Commandes Fournisseurs", path: "/admin/achats/commandes",       icon: "ShoppingCart",  section: "logistique", order: 2 },
@@ -173,6 +179,7 @@ export function getModuleNavigation(user: User | null): NavigationItem[] {
     return dedupeParChemin([
       ...NAV_GENERAL,
       ...NAV_COMMERCIAL_ADMIN,
+      ...NAV_REMUNERATION,
       ...NAV_LOGISTIQUE,
       ...NAV_COMPTABILITE,
       ...NAV_PRODUITS,
@@ -188,6 +195,7 @@ export function getModuleNavigation(user: User | null): NavigationItem[] {
     ...(isResponsableComm ? NAV_COMMERCIAL_ADMIN : isCommercial ? NAV_COMMERCIAL : []),
     ...(isLogistique ? NAV_LOGISTIQUE : []),
     ...(isComptable ? NAV_COMPTABILITE : []),
+    ...(isComptable ? NAV_REMUNERATION : []),
   ]);
 }
 
