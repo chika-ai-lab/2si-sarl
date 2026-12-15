@@ -13,19 +13,16 @@ import {
 import { SEO } from "@/components/SEO";
 import { toast } from "@/hooks/use-toast";
 import { Loader2, Lock, Phone, Eye, EyeOff } from "lucide-react";
+import { comptesRapides } from "@/lib/connexionRapide";
+
+const COMPTES_RAPIDES = comptesRapides();
+const COULEURS = ["red", "green", "orange", "blue"] as const;
 
 const loginSchema = z.object({
   telephone: z.string().trim().refine((v) => v.replace(/\D/g, "").length >= 9, "Numéro de téléphone invalide"),
   password:  z.string().min(1, "Mot de passe requis"),
 });
 type LoginFormData = z.infer<typeof loginSchema>;
-
-// const TEST_USERS = [
-//   { role: "Admin",       telephone: "sthiaw@sen-services.com",         name: "Souleynmane Thiaw", color: "red"    },
-//   { role: "Commercial",  telephone: "mbarro@sen-services.com",          name: "Mai Barro",         color: "green"  },
-//   { role: "Logistique",  telephone: "thiernoba@sen-services.com",       name: "Thierno Ba",        color: "orange" },
-//   { role: "Comptable",   telephone: "coura@sen-services.com",           name: "Ndeye Coura Diop",  color: "blue"   },
-// ] as const;
 
 const COLOR_MAP = {
   red:    "border-red-200 hover:border-red-400 hover:bg-red-50 text-red-700",
@@ -70,10 +67,11 @@ export function LoginPage() {
     }
   };
 
-  const fill = (telephone: string, name: string) => {
+  // Développement local uniquement : voir lib/connexionRapide.
+  const connexionRapide = (telephone: string, motDePasse: string) => {
     form.setValue("telephone", telephone);
-    form.setValue("password", "Gestemc@2025");
-    toast({ title: `Connecté en tant que ${name}` });
+    form.setValue("password", motDePasse);
+    onSubmit({ telephone, password: motDePasse });
   };
 
   return (
@@ -167,33 +165,31 @@ export function LoginPage() {
                 </form>
               </Form>
 
-              {/* Identifiants de test */}
-              {/* <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="h-px bg-border flex-1" />
-                  <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
-                    Comptes de test
-                  </span>
-                  <div className="h-px bg-border flex-1" />
+              {COMPTES_RAPIDES.length > 0 && (
+                <div>
+                  <div className="flex items-center gap-2 mb-2">
+                    <div className="h-px bg-border flex-1" />
+                    <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
+                      Connexion rapide · local
+                    </span>
+                    <div className="h-px bg-border flex-1" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {COMPTES_RAPIDES.map(({ role, nom, telephone, motDePasse }, i) => (
+                      <button
+                        key={telephone}
+                        type="button"
+                        onClick={() => connexionRapide(telephone, motDePasse)}
+                        disabled={isLoading}
+                        className={`px-3 py-2 rounded-md border text-left transition-all disabled:opacity-50 ${COLOR_MAP[COULEURS[i % COULEURS.length]]}`}
+                      >
+                        <p className="text-xs font-semibold leading-tight">{role}</p>
+                        {nom && <p className="text-[10px] opacity-70 truncate leading-tight mt-0.5">{nom}</p>}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {TEST_USERS.map(({ role, telephone, name, color }) => (
-                    <button
-                      key={telephone}
-                      type="button"
-                      onClick={() => fill(telephone, name)}
-                      disabled={isLoading}
-                      className={`px-3 py-2 rounded-md border text-left transition-all disabled:opacity-50 ${COLOR_MAP[color]}`}
-                    >
-                      <p className="text-xs font-semibold leading-tight">{role}</p>
-                      <p className="text-[10px] opacity-70 truncate leading-tight mt-0.5">{name}</p>
-                    </button>
-                  ))}
-                </div>
-                <p className="text-center text-[10px] text-muted-foreground mt-2">
-                  Mot de passe universel : <span className="font-mono font-semibold">Gestemc@2025</span>
-                </p>
-              </div> */}
+              )}
 
             </CardContent>
           </Card>
