@@ -62,6 +62,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/hooks/use-toast";
 import { apiClient } from "@/modules/commercial/services/apiClient";
+import { AgencesDialog } from "../components/AgencesDialog";
 
 interface BackendUser {
   id: number;
@@ -128,6 +129,7 @@ export default function UsersPage() {
   // Comptes à inviter, en attente de confirmation.
   const [inviteConfirm, setInviteConfirm] = useState<number[] | null>(null);
   const [inviting, setInviting] = useState(false);
+  const [agencesOpen, setAgencesOpen] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -354,6 +356,17 @@ export default function UsersPage() {
 
   return (
     <>
+      <AgencesDialog
+        open={agencesOpen}
+        onOpenChange={setAgencesOpen}
+        onChange={() => {
+          apiClient
+            .get<AgenceOption[] | { data?: AgenceOption[] }>("/agences")
+            .then((r) => setAgences(Array.isArray(r) ? r : (r?.data ?? [])))
+            .catch(() => {});
+        }}
+      />
+
       {/* Delete confirmation */}
       <AlertDialog
         open={deleteConfirmId !== null}
@@ -591,10 +604,19 @@ export default function UsersPage() {
             )}
 
             <div>
-              <Label>
-                <Building2 className="inline h-3.5 w-3.5 mr-1" />
-                Agence
-              </Label>
+              <div className="flex items-center justify-between">
+                <Label>
+                  <Building2 className="inline h-3.5 w-3.5 mr-1" />
+                  Agence
+                </Label>
+                <button
+                  type="button"
+                  onClick={() => setAgencesOpen(true)}
+                  className="text-xs text-primary underline-offset-2 hover:underline"
+                >
+                  Gérer les agences
+                </button>
+              </div>
               <Select
                 value={form.agenceId ? String(form.agenceId) : "none"}
                 onValueChange={(v) => setForm((p) => ({ ...p, agenceId: v === "none" ? null : Number(v) }))}
@@ -685,6 +707,10 @@ export default function UsersPage() {
             >
               {inviting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}
               Inviter par WhatsApp ({aInviter.length})
+            </Button>
+            <Button variant="outline" onClick={() => setAgencesOpen(true)}>
+              <Building2 className="h-4 w-4 mr-2" />
+              Agences
             </Button>
             <Button onClick={openCreate}>
               <UserPlus className="h-4 w-4 mr-2" />
