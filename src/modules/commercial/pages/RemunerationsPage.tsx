@@ -215,8 +215,24 @@ export default function RemunerationsPage() {
                                     }
                                     aria-label="Activité effective"
                                   />
-                                  {l.activiteForcee ? "manuelle" : "auto"}
+                                  <span title={l.activiteForcee
+                                    ? "Fixée à la main : la règle automatique ne s'applique plus pour ce mois."
+                                    : "Déduite des ventes : active dès qu'une commande est livrée dans le mois."}>
+                                    {l.activiteForcee ? "manuelle" : "auto"}
+                                  </span>
                                 </label>
+                                {l.activiteForcee && !fige && (
+                                  <button
+                                    type="button"
+                                    disabled={action.isPending}
+                                    onClick={() =>
+                                      action.mutate(() => apiClient.put<Mois>(`/remunerations/${l.userId}/${mois}/activite`, { activite: null }))
+                                    }
+                                    className="mt-1 text-xs text-primary underline-offset-2 hover:underline disabled:opacity-50"
+                                  >
+                                    Revenir en auto
+                                  </button>
+                                )}
                               </TableCell>
                               <TableCell className="text-right tabular-nums">{formatCurrency(l.primeFixe)}</TableCell>
                               <TableCell className="text-right tabular-nums">{pct(l.taux)}</TableCell>
