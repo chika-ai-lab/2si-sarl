@@ -27,7 +27,7 @@ const LIBELLES: Record<Statut, { texte: string; classe: string }> = {
   STARTING:     { texte: "Démarrage…",          classe: "bg-blue-100 text-blue-800 border-blue-200" },
   STOPPED:      { texte: "Déconnecté",          classe: "bg-muted text-muted-foreground" },
   ABSENTE:      { texte: "Jamais connecté",     classe: "bg-muted text-muted-foreground" },
-  FAILED:       { texte: "En échec",            classe: "bg-red-100 text-red-800 border-red-200" },
+  FAILED:       { texte: "QR code expiré",      classe: "bg-red-100 text-red-800 border-red-200" },
 };
 
 /** +221 77 123 45 67 */
@@ -155,7 +155,8 @@ export default function WhatsAppPage() {
 
               {statut === "FAILED" && (
                 <p className="text-sm text-muted-foreground">
-                  La session a échoué, souvent parce que le compte a été délié depuis le téléphone. Reconnectez-la.
+                  Le QR code a expiré sans être scanné (il reste valable environ deux minutes), ou le compte a
+                  été délié depuis le téléphone. Cliquez sur « Connecter un numéro » pour en afficher un nouveau.
                 </p>
               )}
 
