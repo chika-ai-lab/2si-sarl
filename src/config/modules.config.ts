@@ -140,6 +140,7 @@ const NAV_PRODUITS: NavigationItem[] = [
 const NAV_ADMIN: NavigationItem[] = [
   { label: "Utilisateurs", path: "/admin/settings/users", icon: "Users",  section: "admin", order: 1 },
   { label: "Rôles",        path: "/admin/settings/roles", icon: "Shield", section: "admin", order: 2 },
+  { label: "WhatsApp",     path: "/admin/settings/whatsapp", icon: "MessageCircle", section: "admin", order: 3 },
 ];
 
 /**

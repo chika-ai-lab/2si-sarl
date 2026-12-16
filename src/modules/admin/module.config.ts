@@ -33,6 +33,10 @@ export const adminModuleConfig: ModuleConfig = {
         {
             path: "config",
             component: lazy(() => import("./pages/SettingsPage"))
+        },
+        {
+            path: "whatsapp",
+            component: lazy(() => import("./pages/WhatsAppPage"))
         }
     ],
 
@@ -57,6 +61,13 @@ export const adminModuleConfig: ModuleConfig = {
             icon: "Settings",
             section: "admin",
             order: 22
+        },
+        {
+            label: "WhatsApp",
+            path: "/admin/settings/whatsapp",
+            icon: "MessageCircle",
+            section: "admin",
+            order: 23
         }
     ],
 
