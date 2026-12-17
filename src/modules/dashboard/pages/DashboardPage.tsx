@@ -21,6 +21,9 @@ import { formatCurrency } from "@/lib/currency";
 import { Badge } from "@/components/ui/badge";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useState } from "react";
 import { isCommercialFeatureEnabled } from "@/config/env.config";
 import { apiClient } from "@/modules/commercial/services/apiClient";
 import { API_ENDPOINTS } from "@/modules/commercial/services/api.config";
@@ -80,14 +83,54 @@ export function DashboardPage() {
 
 // ── Admin / Comptabilité dashboard ────────────────────────────────────────
 
+// ── Période ───────────────────────────────────────────────────────────────
+
+type CodePeriode = "mois" | "mois_dernier" | "30j" | "annee" | "tout" | "perso";
+
+const PERIODES: { code: CodePeriode; label: string }[] = [
+  { code: "mois", label: "Ce mois-ci" },
+  { code: "mois_dernier", label: "Le mois dernier" },
+  { code: "30j", label: "30 derniers jours" },
+  { code: "annee", label: "Cette année" },
+  { code: "tout", label: "Depuis le début" },
+  { code: "perso", label: "Personnalisée…" },
+];
+
+/** Date locale au format AAAA-MM-JJ (pas toISOString, qui passe en UTC). */
+const iso = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+function bornes(code: CodePeriode, perso: { du: string; au: string }): { du?: string; au?: string } {
+  const now = new Date();
+  switch (code) {
+    case "mois": return { du: iso(new Date(now.getFullYear(), now.getMonth(), 1)), au: iso(now) };
+    case "mois_dernier":
+      return { du: iso(new Date(now.getFullYear(), now.getMonth() - 1, 1)), au: iso(new Date(now.getFullYear(), now.getMonth(), 0)) };
+    case "30j": return { du: iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29)), au: iso(now) };
+    case "annee": return { du: iso(new Date(now.getFullYear(), 0, 1)), au: iso(now) };
+    case "perso": return { ...(perso.du ? { du: perso.du } : {}), ...(perso.au ? { au: perso.au } : {}) };
+    default: return {};
+  }
+}
+
+const libelleDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+
 function AdminDashboard() {
   const { t } = useTranslation();
+  const [codePeriode, setCodePeriode] = useState<CodePeriode>("mois");
+  const [perso, setPerso] = useState({ du: "", au: "" });
+  const periode = bornes(codePeriode, perso);
+  const persoInvalide = codePeriode === "perso" && !!perso.du && !!perso.au && perso.du > perso.au;
+  const sousTitrePeriode = periode.du || periode.au
+    ? `${periode.du ? `du ${libelleDate(periode.du)}` : "depuis le début"}${periode.au ? ` au ${libelleDate(periode.au)}` : ""}`
+    : "depuis le début";
   const qc = useQueryClient();
 
   const { data: rawStats, isLoading: statsLoading } = useQuery({
-    queryKey: ["admin-dashboard-stats"],
+    queryKey: ["admin-dashboard-stats", periode.du ?? null, periode.au ?? null],
+    enabled: !persoInvalide,
     queryFn: async () => {
-      const r = await apiClient.get<any>(API_ENDPOINTS.stats.dashboard);
+      const r = await apiClient.get<any>(API_ENDPOINTS.stats.dashboard, periode);
       return r?.data ?? r;
     },
     staleTime: 1000 * 60 * 2,
@@ -116,14 +159,16 @@ function AdminDashboard() {
     customers:     Number(rawStats?.total_clients    ?? rawStats?.clients?.total    ?? rawStats?.clients)            || 0,
   };
 
-  const recentOrders: RecentOrder[] = (recentRaw ?? []).map((c: any) => ({
+  // Le serveur renvoie les dernières commandes de la période ; à défaut (ancienne API), la liste générale.
+  const recentesSource: any[] = Array.isArray(rawStats?.commandes_recentes) ? rawStats.commandes_recentes : (recentRaw ?? []);
+  const recentOrders: RecentOrder[] = recentesSource.map((c: any) => ({
     id:       String(c.reference ?? c.id ?? "—"),
     customer: (c.client && typeof c.client === "object")
                 ? (c.client.nom ?? c.client.name ?? "—")
                 : (c.customer ?? "—"),
     amount:   Number(c.montant ?? c.amount) || 0,
     status:   ETAT_TO_STATUS[c.etat ?? c.statut ?? ""] ?? "pending",
-    date:     c.created_at ?? c.date ?? "",
+    date:     c.date ?? c.created_at ?? (c.createdAt ? String(c.createdAt).slice(0, 10) : ""),
   }));
 
   const refresh = () => {
@@ -167,13 +212,35 @@ function AdminDashboard() {
           <h2 className="text-3xl font-bold tracking-tight">
             {t("admin.dashboard")}
           </h2>
-          <p className="text-muted-foreground">Tableau de bord</p>
+          <p className="text-muted-foreground">Tableau de bord · {sousTitrePeriode}</p>
         </div>
-        <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
-          <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
-          Actualiser
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={codePeriode} onValueChange={(v) => setCodePeriode(v as CodePeriode)}>
+            <SelectTrigger className="h-9 w-48" aria-label="Période">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PERIODES.map((p) => <SelectItem key={p.code} value={p.code}>{p.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {codePeriode === "perso" && (
+            <>
+              <Input type="date" value={perso.du} max={perso.au || undefined} aria-label="Du"
+                onChange={(e) => setPerso((p) => ({ ...p, du: e.target.value }))} className="h-9 w-40" />
+              <span className="text-sm text-muted-foreground">au</span>
+              <Input type="date" value={perso.au} min={perso.du || undefined} aria-label="Au"
+                onChange={(e) => setPerso((p) => ({ ...p, au: e.target.value }))} className="h-9 w-40" />
+            </>
+          )}
+          <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
+            <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
+            Actualiser
+          </Button>
+        </div>
       </div>
+      {persoInvalide && (
+        <p className="text-sm text-destructive -mt-3">La date de début est après la date de fin.</p>
+      )}
 
       {/* Stats Grid */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -232,7 +299,7 @@ function AdminDashboard() {
         <Card className="border-2 hover:border-purple-500/50 transition-all hover:shadow-lg">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium text-foreground">
-              {t("admin.stats.customers")}
+              {codePeriode === "tout" ? t("admin.stats.customers") : "Nouveaux clients"}
             </CardTitle>
             <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center shadow-md">
               <Users className="h-4 w-4 text-white" />
@@ -252,7 +319,7 @@ function AdminDashboard() {
           <div>
             <CardTitle>Commandes récentes</CardTitle>
             <p className="text-sm text-muted-foreground mt-1">
-              Dernières commandes enregistrées
+              Dernières commandes de la période
             </p>
           </div>
           <Link to="/admin/orders">
