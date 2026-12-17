@@ -4,6 +4,8 @@ import { useCommande, useChangeCommandeStatut, useDeleteCommande, useUpdateComma
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { HistoriqueTimeline } from "@/components/business/HistoriqueTimeline";
 import { PaiementCommande } from "../components/PaiementCommande";
+import { EditionCommandeBureau } from "../components/EditionCommandeBureau";
+import { useAuth } from "@/core/auth/providers/AuthProviderV2";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,8 +65,15 @@ export default function CommandeDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  // Seuls l'Admin et le Responsable commercial modifient une commande au bureau
+  // (le serveur le vérifie aussi).
+  const { user } = useAuth();
+  const peutModifier = (user?.roles ?? []).some((r) =>
+    ["admin", "super_admin", "responsable commercial", "responsable_commercial"].includes(r.toLowerCase().trim()),
+  );
+
   // Détecte si on est en mode édition (URL finit par /edit)
-  const isEditMode = location.pathname.endsWith("/edit");
+  const isEditMode = location.pathname.endsWith("/edit") && peutModifier;
 
   const { data: commande, isLoading, isError } = useCommande(id!);
   const changeStatut  = useChangeCommandeStatut();
@@ -190,7 +199,7 @@ export default function CommandeDetailPage() {
           </div>
           <div className="flex gap-2">
             {/* Bouton Modifier */}
-            {!isEditMode && (
+            {!isEditMode && peutModifier && (
               <Button
                 variant="outline"
                 onClick={() => navigate(`/admin/commercial/commandes/${id}/edit`)}
@@ -309,7 +318,11 @@ export default function CommandeDetailPage() {
           </Card>
         </div>
 
-        {/* Lignes de commande */}
+        {/* Lignes de commande : éditables en mode édition */}
+        {isEditMode && id && (
+          <EditionCommandeBureau commandeId={id} onTermine={() => navigate(`/admin/commercial/commandes/${id}`)} />
+        )}
+        {!isEditMode && (
         <Card>
           <CardHeader>
             <CardTitle>Articles commandés ({commande.lignes?.length ?? 0})</CardTitle>
@@ -381,6 +394,7 @@ export default function CommandeDetailPage() {
             </div>
           </CardContent>
         </Card>
+        )}
 
         {/* Notes */}
         {commande.notes && (
