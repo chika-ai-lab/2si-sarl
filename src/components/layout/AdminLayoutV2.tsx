@@ -131,12 +131,13 @@ export function AdminLayoutV2() {
           )}
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
+            aria-label={sidebarOpen ? "Réduire le menu" : "Ouvrir le menu"}
             className="rounded-lg p-2 hover:bg-gradient-to-r hover:from-primary/20 hover:to-accent/20 transition-all hover:shadow-md active:scale-95 lg:hover:bg-secondary-foreground/10"
           >
             {sidebarOpen ? (
-              <X className="h-5 w-5 text-primary" />
+              <X className="h-5 w-5 text-white/90" />
             ) : (
-              <Menu className="h-5 w-5 text-primary" />
+              <Menu className="h-5 w-5 text-white/90" />
             )}
           </button>
         </div>

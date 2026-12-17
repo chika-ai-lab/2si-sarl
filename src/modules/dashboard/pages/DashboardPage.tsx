@@ -6,10 +6,6 @@ import {
   Users,
   TrendingUp,
   Clock,
-  Package,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
   BookOpen,
   FileText,
   Calculator,
@@ -18,8 +14,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
-import { Badge } from "@/components/ui/badge";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -40,23 +35,23 @@ interface DashboardStats {
 }
 
 interface RecentOrder {
-  id: string;
+  id: number;
+  reference: string;
   customer: string;
   amount: number;
-  status: "pending" | "approved" | "in_progress" | "completed" | "rejected";
+  etat: string;
   date: string;
 }
 
-const ETAT_TO_STATUS: Record<string, RecentOrder["status"]> = {
-  en_attente: "pending",
-  brouillon: "pending",
-  "validé": "approved",
-  valide: "approved",
-  en_cours: "in_progress",
-  "livré": "completed",
-  livre: "completed",
-  "annulé": "rejected",
-  annule: "rejected",
+/** Libellés des états réels de la commande (voir commande-status.util côté API). */
+const ETATS: Record<string, { label: string; color: string }> = {
+  brouillon:  { label: "Brouillon",          color: "bg-gray-100 text-gray-700" },
+  en_attente: { label: "En attente",         color: "bg-yellow-100 text-yellow-800" },
+  validee:    { label: "Validée",            color: "bg-blue-100 text-blue-800" },
+  en_cours:   { label: "Approvisionnement",  color: "bg-indigo-100 text-indigo-800" },
+  expediee:   { label: "Expédiée",           color: "bg-sky-100 text-sky-800" },
+  livree:     { label: "Livrée",             color: "bg-green-100 text-green-800" },
+  annulee:    { label: "Annulée",            color: "bg-red-100 text-red-800" },
 };
 
 // ── Role detection — doit rester cohérent avec AuthProviderV2.detectRoleKey ──
@@ -117,6 +112,7 @@ const libelleDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(
 
 function AdminDashboard() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [codePeriode, setCodePeriode] = useState<CodePeriode>("mois");
   const [perso, setPerso] = useState({ du: "", au: "" });
   const periode = bornes(codePeriode, perso);
@@ -161,48 +157,26 @@ function AdminDashboard() {
 
   // Le serveur renvoie les dernières commandes de la période ; à défaut (ancienne API), la liste générale.
   const recentesSource: any[] = Array.isArray(rawStats?.commandes_recentes) ? rawStats.commandes_recentes : (recentRaw ?? []);
-  const recentOrders: RecentOrder[] = recentesSource.map((c: any) => ({
-    id:       String(c.reference ?? c.id ?? "—"),
-    customer: (c.client && typeof c.client === "object")
-                ? (c.client.nom ?? c.client.name ?? "—")
-                : (c.customer ?? "—"),
-    amount:   Number(c.montant ?? c.amount) || 0,
-    status:   ETAT_TO_STATUS[c.etat ?? c.statut ?? ""] ?? "pending",
-    date:     c.date ?? c.created_at ?? (c.createdAt ? String(c.createdAt).slice(0, 10) : ""),
-  }));
+  const recentOrders: RecentOrder[] = recentesSource.map((c: any) => {
+    const cl = c.client && typeof c.client === "object" ? c.client : null;
+    const nomClient = cl
+      ? (cl.nomComplet ?? cl.nom_complet ?? [cl.prenom, cl.nom].filter(Boolean).join(" ") ?? cl.raisonSociale ?? "")
+      : (c.customer ?? "");
+    return {
+      id:        Number(c.id),
+      reference: String(c.reference ?? `CMD-${c.id}`),
+      customer:  String(nomClient || "—").trim(),
+      amount:    Number(c.montant ?? c.amount) || 0,
+      etat:      String(c.etat ?? ""),
+      date:      String(c.date ?? c.created_at ?? c.createdAt ?? "").slice(0, 10),
+    };
+  });
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["admin-dashboard-stats"] });
     qc.invalidateQueries({ queryKey: ["admin-dashboard-recent"] });
   };
 
-  const statusConfig = {
-    pending: {
-      label: "En attente",
-      color: "bg-yellow-100 text-yellow-800 border-yellow-200",
-      icon: Clock,
-    },
-    approved: {
-      label: "Approuvé",
-      color: "bg-green-100 text-green-800 border-green-200",
-      icon: CheckCircle,
-    },
-    in_progress: {
-      label: "En cours",
-      color: "bg-blue-100 text-blue-800 border-blue-200",
-      icon: AlertCircle,
-    },
-    completed: {
-      label: "Complété",
-      color: "bg-primary/10 text-primary border-primary/20",
-      icon: CheckCircle,
-    },
-    rejected: {
-      label: "Rejeté",
-      color: "bg-red-100 text-red-800 border-red-200",
-      icon: XCircle,
-    },
-  };
 
   return (
     <div className="space-y-6">
@@ -322,7 +296,7 @@ function AdminDashboard() {
               Dernières commandes de la période
             </p>
           </div>
-          <Link to="/admin/orders">
+          <Link to="/admin/commercial/commandes">
             <Button variant="outline" size="sm">
               Voir tout
             </Button>
@@ -330,67 +304,50 @@ function AdminDashboard() {
         </CardHeader>
         <CardContent>
           {loading ? (
-            <div className="space-y-3">
-              {[...Array(4)].map((_, i) => (
-                <div key={i} className="flex items-center justify-between p-4 rounded-lg border">
-                  <div className="flex items-center gap-4">
-                    <Skeleton className="h-10 w-10 rounded-lg" />
-                    <div className="space-y-2">
-                      <Skeleton className="h-4 w-32" />
-                      <Skeleton className="h-3 w-24" />
-                    </div>
-                  </div>
-                  <div className="space-y-2 text-right">
-                    <Skeleton className="h-4 w-24 ml-auto" />
-                    <Skeleton className="h-3 w-16 ml-auto" />
-                  </div>
-                </div>
-              ))}
+            <div className="space-y-2">
+              {[...Array(6)].map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}
             </div>
           ) : recentOrders.length === 0 ? (
             <p className="text-center text-muted-foreground py-8">
-              Aucune commande pour l'instant
+              Aucune commande sur cette période
             </p>
           ) : (
-            <div className="space-y-4">
-              {recentOrders.map((order) => {
-                const StatusIcon = statusConfig[order.status].icon;
-                return (
-                  <div
-                    key={order.id}
-                    className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
-                        <Package className="h-5 w-5 text-primary" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="font-medium">{order.id}</p>
-                          <Badge
-                            variant="outline"
-                            className={statusConfig[order.status].color}
-                          >
-                            <StatusIcon className="h-3 w-3 mr-1" />
-                            {statusConfig[order.status].label}
-                          </Badge>
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                          {order.customer}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-semibold">
-                        {formatCurrency(order.amount)}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {order.date}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="-mx-6 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-xs text-muted-foreground">
+                    <th className="px-6 py-2 text-left font-medium">Commande</th>
+                    <th className="px-3 py-2 text-left font-medium">Client</th>
+                    <th className="px-3 py-2 text-left font-medium hidden sm:table-cell">Date</th>
+                    <th className="px-3 py-2 text-left font-medium">Statut</th>
+                    <th className="px-6 py-2 text-right font-medium">Montant</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentOrders.map((order) => {
+                    const etat = ETATS[order.etat] ?? { label: order.etat || "—", color: "bg-muted text-muted-foreground" };
+                    return (
+                      <tr
+                        key={order.id}
+                        onClick={() => navigate(`/admin/commercial/commandes/${order.id}`)}
+                        className="border-b last:border-0 cursor-pointer hover:bg-muted/50 transition-colors"
+                      >
+                        <td className="px-6 py-2 font-mono text-xs font-medium whitespace-nowrap">{order.reference}</td>
+                        <td className="px-3 py-2 max-w-[220px] truncate capitalize">{order.customer.toLowerCase()}</td>
+                        <td className="px-3 py-2 text-muted-foreground whitespace-nowrap tabular-nums hidden sm:table-cell">
+                          {order.date ? new Date(`${order.date}T00:00:00`).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) : "—"}
+                        </td>
+                        <td className="px-3 py-2">
+                          <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${etat.color}`}>
+                            {etat.label}
+                          </span>
+                        </td>
+                        <td className="px-6 py-2 text-right font-semibold tabular-nums whitespace-nowrap">{formatCurrency(order.amount)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </CardContent>
