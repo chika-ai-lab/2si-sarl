@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -28,7 +29,9 @@ import { televerserImage } from "@/lib/televersement";
 
 type TypeCampagne = "promotion" | "information" | "relance";
 
-interface Cible { banques?: string[]; categories?: string[]; montantMin?: number }
+interface Cible { banques?: string[]; categories?: string[]; montantMin?: number; clientIds?: number[] }
+
+interface Contact { clientId: number; nom: string; telephone: string; montantDu: number | null }
 
 interface Campagne {
   id: number;
@@ -272,6 +275,9 @@ function NouvelleCampagne({ options, onFermer, onCreee }: {
   const [banques, setBanques] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [montantMin, setMontantMin] = useState("");
+  // « tous » : tous les clients des filtres ; « choix » : seulement ceux cochés.
+  const [modeCible, setModeCible] = useState<"tous" | "choix">("tous");
+  const [choisis, setChoisis] = useState<number[]>([]);
   const [apercu, setApercu] = useState<Apercu | null>(null);
   const [calcul, setCalcul] = useState(false);
   const [confirmer, setConfirmer] = useState(false);
@@ -281,7 +287,8 @@ function NouvelleCampagne({ options, onFermer, onCreee }: {
     ...(banques.length ? { banques } : {}),
     ...(categories.length ? { categories } : {}),
     ...(type === "relance" && Number(montantMin) > 0 ? { montantMin: Number(montantMin) } : {}),
-  }), [banques, categories, montantMin, type]);
+    ...(modeCible === "choix" ? { clientIds: choisis } : {}),
+  }), [banques, categories, montantMin, type, modeCible, choisis]);
 
   // Aperçu recalculé après une courte pause de saisie.
   useEffect(() => {
@@ -312,6 +319,7 @@ function NouvelleCampagne({ options, onFermer, onCreee }: {
   const bloquant =
     !nom.trim() ? "Donnez un nom à la campagne."
     : !message.trim() ? "Le message est vide."
+    : modeCible === "choix" && choisis.length === 0 ? "Cochez au moins un contact."
     : !apercu ? null
     : apercu.variablesInconnues.length ? `Variable inconnue : ${apercu.variablesInconnues.map((v) => `{${v}}`).join(", ")}`
     : apercu.joignables === 0 ? "Aucun client joignable avec cette cible."
@@ -402,7 +410,22 @@ function NouvelleCampagne({ options, onFermer, onCreee }: {
                     <span className="text-xs text-muted-foreground">FCFA</span>
                   </div>
                 )}
-                <p className="text-[11px] text-muted-foreground">Sans filtre, tous les clients actifs sont visés.</p>
+                <div className="inline-flex rounded-lg border p-0.5 text-xs" role="radiogroup" aria-label="Destinataires">
+                  {([["tous", "Tous les clients ciblés"], ["choix", "Choisir les contacts"]] as const).map(([v, l]) => (
+                    <button key={v} type="button" role="radio" aria-checked={modeCible === v} onClick={() => setModeCible(v)}
+                      className={cn("rounded-md px-3 py-1.5 transition-colors",
+                        modeCible === v ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+                {modeCible === "tous" ? (
+                  <p className="text-[11px] text-muted-foreground">Sans filtre, tous les clients actifs sont visés.</p>
+                ) : (
+                  <ChoixContacts type={type} banques={banques} categories={categories}
+                    montantMin={type === "relance" ? Number(montantMin) || 0 : 0}
+                    choisis={choisis} onChange={setChoisis} />
+                )}
               </section>
 
               <section className="space-y-1.5">
@@ -530,6 +553,71 @@ function ImageCampagne({ url, onChange }: { url: string; onChange: (u: string) =
           : <><ImagePlus className="h-4 w-4 text-muted-foreground" />Ajouter une image <span className="text-muted-foreground">(facultatif)</span></>}
       </label>
       {erreur && <p className="text-xs text-destructive">{erreur}</p>}
+    </div>
+  );
+}
+
+/**
+ * Liste à cocher des contacts joignables avec les filtres en cours. Seuls les
+ * cochés reçoivent la campagne ; rien de coché, rien ne part.
+ */
+function ChoixContacts({ type, banques, categories, montantMin, choisis, onChange }: {
+  type: TypeCampagne;
+  banques: string[];
+  categories: string[];
+  montantMin: number;
+  choisis: number[];
+  onChange: (ids: number[]) => void;
+}) {
+  const [recherche, setRecherche] = useState("");
+  const filtres = { ...(banques.length ? { banques } : {}), ...(categories.length ? { categories } : {}), ...(montantMin > 0 ? { montantMin } : {}) };
+  const { data, isLoading } = useQuery({
+    queryKey: ["campagne-contacts", type, filtres],
+    queryFn: () => apiClient.post<{ contacts: Contact[]; sansNumero: number }>("/campagnes/destinataires", { type, cible: filtres }),
+  });
+  const contacts = useMemo(() => data?.contacts ?? [], [data]);
+  const visibles = useMemo(() => {
+    const q = recherche.trim().toLowerCase();
+    const chiffres = q.replace(/\D/g, "");
+    return q ? contacts.filter((c) => c.nom.toLowerCase().includes(q) || (chiffres && c.telephone.includes(chiffres))) : contacts;
+  }, [contacts, recherche]);
+  const set = new Set(choisis);
+  const basculer = (id: number) => onChange(set.has(id) ? choisis.filter((x) => x !== id) : [...choisis, id]);
+  const toutVisible = visibles.length > 0 && visibles.every((c) => set.has(c.clientId));
+  const basculerVisibles = () => {
+    const ids = visibles.map((c) => c.clientId);
+    onChange(toutVisible ? choisis.filter((x) => !ids.includes(x)) : [...new Set([...choisis, ...ids])]);
+  };
+  // Un contact coché qui ne correspond plus aux filtres ne recevra rien : on le signale.
+  const horsFiltres = choisis.filter((id) => !contacts.some((c) => c.clientId === id)).length;
+
+  return (
+    <div className="rounded-lg border">
+      <div className="flex items-center gap-2 border-b p-2">
+        <Input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Rechercher un nom ou un numéro…" className="h-8" />
+        <Button type="button" variant="outline" size="sm" className="h-8 whitespace-nowrap" onClick={basculerVisibles} disabled={!visibles.length}>
+          {toutVisible ? "Tout décocher" : recherche ? "Cocher les résultats" : "Tout cocher"}
+        </Button>
+      </div>
+      <div className="max-h-64 overflow-y-auto divide-y">
+        {isLoading ? (
+          <div className="flex justify-center py-6"><Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /></div>
+        ) : visibles.length === 0 ? (
+          <p className="py-6 text-center text-xs text-muted-foreground">Aucun contact joignable{recherche ? " pour cette recherche" : " avec ces filtres"}.</p>
+        ) : visibles.map((c) => (
+          <label key={c.clientId} className="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer hover:bg-muted/40">
+            <Checkbox checked={set.has(c.clientId)} onCheckedChange={() => basculer(c.clientId)} />
+            <span className="flex-1 min-w-0 truncate">{c.nom}</span>
+            {c.montantDu != null && <span className="text-xs text-muted-foreground tabular-nums">{fcfa(c.montantDu)}</span>}
+            <span className="text-xs text-muted-foreground tabular-nums">{c.telephone}</span>
+          </label>
+        ))}
+      </div>
+      <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+        {choisis.length} contact(s) coché(s) sur {contacts.length} joignable(s)
+        {horsFiltres > 0 && <span className="text-amber-700"> · {horsFiltres} coché(s) hors des filtres actuels, exclu(s)</span>}
+        {!!data?.sansNumero && ` · ${data.sansNumero} sans numéro valide`}
+      </p>
     </div>
   );
 }
